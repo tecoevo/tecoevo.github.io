@@ -1696,6 +1696,7 @@
   - member: true
     name: Chaitanya S. Gokhale
   id: Arango_Gokhale_Icteridae_biogeo
+  published_as: Arango_Gokhale_Icteridae_biogeo_pub
   preprint_url: https://preprints.arphahub.com/article/203531/
   sdgs: []
   themes:
@@ -1720,6 +1721,7 @@
   year: 2025
   type: preprint
   doi: 10.1101/2025.09.16.676472
+  published_as: jacobsen-kaiser-gokhale-2026-phenotypic-polymorphism
   preprint_url: https://doi.org/10.1101/2025.09.16.676472
   themes:
   - animal
@@ -1754,6 +1756,7 @@
   - member: false
     name: Erik T. Frank
   id: lagos-oviedo-et-al-2025-first-aid
+  published_as: lagos-oviedo-et-al-2026-first-aid
   journal: bioRxiv
   preprint_id: 2025.09.22.677721
   preprint_url: https://www.biorxiv.org/content/10.1101/2025.09.22.677721
@@ -1780,6 +1783,7 @@
   - member: false
     name: József Garay
   id: krishnan-et-al-2024-eukaryogenesis
+  published_as: krishnan-et-al-2024-eukaryogenesis-pub
   journal: bioRxiv
   preprint_id: 2024.09.08.611858
   preprint_url: https://www.biorxiv.org/content/10.1101/2024.09.08.611858

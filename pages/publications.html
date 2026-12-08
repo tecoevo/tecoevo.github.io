@@ -107,6 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="section-header__eyebrow">Research Output</div>
       <h1 class="section-header__title">Publications</h1>
       <p class="section-header__subtitle">Explore our work across evolutionary biology, game theory, and ecological dynamics — filter by topic to find what interests you.</p>
+      <p style="margin-top: 0.75rem;"><a href="{{ '/collaborations/' | relative_url }}">See who we publish with on the Collaborations page →</a></p>
     </div>
 
     <!-- Theme filter chips, grouped by facet; vocabulary lives in _data/theme_facets.yml -->
@@ -235,24 +236,6 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 
-<!-- ========== COLLABORATION NETWORK (full) ========== -->
-<div class="section section--alt" id="network">
-  <div class="container">
-    <div class="section-header text-center reveal">
-      <div class="section-header__eyebrow">Network</div>
-      <h2 class="section-header__title">Collaboration Graph</h2>
-      <p class="section-header__subtitle" style="margin: 0 auto;">
-        Drag, zoom, and click to explore co-authorship connections. Green nodes are group members.
-      </p>
-    </div>
-    <div class="reveal" style="background: var(--surface); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow-md); border: 1px solid var(--border-light);">
-      <div id="full-network" style="width: 100%; height: 600px; position: relative;"></div>
-    </div>
-  </div>
-</div>
-
-
-
 <!-- Publication filter script -->
 <script>
 let activeThemes = new Set();
@@ -305,151 +288,4 @@ function filterPubs() {
 }
 
 document.addEventListener('DOMContentLoaded', filterPubs);
-</script>
-
-<!-- D3 for full network + timeline -->
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-  const accentColor = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2D6A4F';
-  const borderColor = getComputedStyle(document.documentElement).getPropertyValue('--border').trim() || '#ddd8cf';
-  const textColor = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || '#1a1a1a';
-
-  // === FULL COLLABORATION NETWORK ===
-  const publications = [
-    {% for pub in site.data.publications %}
-    {
-      title: {{ pub.title | jsonify }},
-      year: {{ pub.year }},
-      type: {{ pub.type | jsonify }},
-      themes: {{ pub.themes | jsonify | default: "[]" }},
-      authors: [{% for a in pub.authors %}{ name: {{ a.name | jsonify }}, member: {{ a.member | default: false }} }{% unless forloop.last %},{% endunless %}{% endfor %}]
-    }{% unless forloop.last %},{% endunless %}
-    {% endfor %}
-  ];
-
-  // Byline variants of one person collapse to a single node here; see
-  // _data/author_aliases.yml. The cards above keep the published byline.
-  const NAME_ALIASES = {
-  {%- for entry in site.data.author_aliases %}
-  {%- for alias in entry.aliases %}
-    {{ alias | jsonify }}: {{ entry.canonical | jsonify }},
-  {%- endfor %}
-  {%- endfor %}
-  };
-  publications.forEach(pub => {
-    const seen = new Set();
-    const merged = [];
-    pub.authors.forEach(a => {
-      const name = NAME_ALIASES[a.name] || a.name;
-      if (seen.has(name)) return;
-      seen.add(name);
-      merged.push({ name: name, member: a.member });
-    });
-    pub.authors = merged;
-  });
-
-  const authorMap = new Map();
-  const linkMap = new Map();
-  const links = [];
-
-  publications.forEach(pub => {
-    pub.authors.forEach(a => {
-      if (!authorMap.has(a.name)) {
-        authorMap.set(a.name, { name: a.name, member: a.member, count: 0, years: [] });
-      }
-      const entry = authorMap.get(a.name);
-      entry.count++;
-      entry.years.push(pub.year);
-      if (a.member) entry.member = true;
-    });
-    for (let i = 0; i < pub.authors.length; i++) {
-      for (let j = i + 1; j < pub.authors.length; j++) {
-        const key = [pub.authors[i].name, pub.authors[j].name].sort().join('|||');
-        if (linkMap.has(key)) {
-          linkMap.get(key).weight++;
-        } else {
-          const link = { source: pub.authors[i].name, target: pub.authors[j].name, weight: 1 };
-          linkMap.set(key, link);
-          links.push(link);
-        }
-      }
-    }
-  });
-
-  const nodes = Array.from(authorMap.values());
-  const container = document.getElementById('full-network');
-  if (nodes.length > 0) whenSized(container, (width) => {
-    const height = 600;
-
-    const svg = d3.select('#full-network').append('svg')
-      .attr('viewBox', [0, 0, width, height])
-      .attr('preserveAspectRatio', 'xMidYMid meet')
-      .style('width', '100%').style('height', 'auto');
-
-    const g = svg.append('g');
-    svg.call(d3.zoom().scaleExtent([0.2, 5]).on('zoom', e => g.attr('transform', e.transform)));
-
-    const simulation = d3.forceSimulation(nodes)
-      .force('link', d3.forceLink(links).id(d => d.name).distance(60))
-      .force('charge', d3.forceManyBody().strength(d => d.member ? -300 : -50))
-      .force('center', d3.forceCenter(width / 2, height / 2))
-      .force('collision', d3.forceCollide().radius(d => d.member ? 18 : 6));
-
-    const link = g.append('g').selectAll('line').data(links).join('line')
-      .attr('stroke', borderColor).attr('stroke-width', d => Math.min(d.weight * 0.8, 4)).attr('stroke-opacity', 0.5);
-
-    const node = g.append('g').selectAll('circle').data(nodes).join('circle')
-      .attr('r', d => d.member ? 10 : Math.min(3 + d.count * 0.8, 7))
-      .attr('fill', d => d.member ? accentColor : borderColor)
-      .attr('stroke', d => d.member ? 'var(--surface)' : 'none')
-      .attr('stroke-width', d => d.member ? 2 : 0)
-      .attr('cursor', 'pointer')
-      .call(d3.drag()
-        .on('start', (e, d) => { if (!e.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
-        .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
-        .on('end', (e, d) => { if (!e.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
-      );
-
-    const labels = g.append('g').selectAll('text').data(nodes.filter(d => d.member)).join('text')
-      .text(d => { const parts = d.name.split(' '); return parts[parts.length - 1]; })
-      .attr('font-family', 'Inter, sans-serif').attr('font-size', '9px').attr('font-weight', '500')
-      .attr('fill', textColor).attr('text-anchor', 'middle').attr('dy', -14);
-
-    const tooltip = d3.select('#full-network').append('div')
-      .style('position', 'absolute').style('background', 'rgba(29,29,31,0.92)').style('color', '#fff')
-      .style('padding', '8px 14px').style('border-radius', '10px').style('font-family', 'Inter, sans-serif')
-      .style('font-size', '12px').style('pointer-events', 'none').style('opacity', 0).style('z-index', 10)
-      .style('max-width', '250px').style('line-height', '1.4');
-
-    node.on('mouseover', (event, d) => {
-      tooltip.style('opacity', 1).html(`<strong>${d.name}</strong><br>${d.count} paper${d.count > 1 ? 's' : ''}<br><span style="opacity:0.7">${Math.min(...d.years)}–${Math.max(...d.years)}</span>`);
-      link.attr('stroke', l => (l.source === d || l.target === d) ? accentColor : borderColor)
-          .attr('stroke-opacity', l => (l.source === d || l.target === d) ? 1 : 0.15);
-      node.attr('opacity', n => {
-        if (n === d) return 1;
-        return links.some(l => (l.source === d && l.target === n) || (l.source === n && l.target === d)) ? 1 : 0.15;
-      });
-      labels.attr('opacity', n => {
-        if (n === d) return 1;
-        return links.some(l => (l.source === d && l.target === n) || (l.source === n && l.target === d)) ? 1 : 0.15;
-      });
-    })
-    .on('mousemove', event => {
-      const rect = container.getBoundingClientRect();
-      tooltip.style('left', (event.clientX - rect.left + 14) + 'px').style('top', (event.clientY - rect.top - 14) + 'px');
-    })
-    .on('mouseout', () => {
-      tooltip.style('opacity', 0);
-      link.attr('stroke', borderColor).attr('stroke-opacity', 0.5);
-      node.attr('opacity', 1);
-      labels.attr('opacity', 1);
-    });
-
-    simulation.on('tick', () => {
-      link.attr('x1', d => d.source.x).attr('y1', d => d.source.y).attr('x2', d => d.target.x).attr('y2', d => d.target.y);
-      node.attr('cx', d => d.x).attr('cy', d => d.y);
-      labels.attr('x', d => d.x).attr('y', d => d.y);
-    });
-  });
-});
 </script>

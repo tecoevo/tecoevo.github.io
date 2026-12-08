@@ -192,7 +192,7 @@ layout: default
       </div>
       <div>
         {% assign all_author_names = "" %}
-        {% for pub in site.data.publications %}{% for a in pub.authors %}{% unless a.member %}{% assign all_author_names = all_author_names | append: a.name | append: "|||" %}{% endunless %}{% endfor %}{% endfor %}
+        {% for pub in site.data.publications %}{% for a in pub.authors %}{% unless a.member %}{% assign author_name = a.name %}{% for entry in site.data.author_aliases %}{% if entry.aliases contains a.name %}{% assign author_name = entry.canonical %}{% endif %}{% endfor %}{% assign all_author_names = all_author_names | append: author_name | append: "|||" %}{% endunless %}{% endfor %}{% endfor %}
         {% assign collab_count = all_author_names | split: "|||" | uniq | size %}
         <div class="stats__number" data-count="{{ collab_count }}">0</div>
         <div class="stats__label">Collaborators</div>
@@ -215,7 +215,7 @@ layout: default
     <div class="reveal" style="background: var(--surface); border-radius: 20px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.06); border: 1px solid var(--border);">
       <div id="network-preview" style="width: 100%; height: 500px;"></div>
       <div style="text-align: center; padding: 1.5rem;">
-        <a href="{{ '/publications/' | relative_url }}#network" class="btn btn--primary">Explore Full Network</a>
+        <a href="{{ '/collaborations/' | relative_url }}" class="btn btn--primary">Explore Collaborations</a>
       </div>
     </div>
   </div>

@@ -1,0 +1,489 @@
+---
+layout: default
+title: "Collaborations"
+permalink: /collaborations/
+description: "Co-authorship network of the group, filterable by publication type and year."
+---
+
+{%- comment -%}
+  Collaboration graph, built at site build time from _data/publications.yml.
+
+  * Byline variants of one person are merged through _data/author_aliases.yml.
+  * A preprint with `published_as: <id>` is the same work as the entry with that
+    id: the two are counted once, and the year a collaboration first appears is
+    the year of the earliest version.
+  * Type chips filter by publication type; the year slider shows the network as
+    it stood at the end of the chosen year, and Play steps through the years.
+{%- endcomment -%}
+
+<style>
+  .collab-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.75rem; margin-bottom: 1rem; }
+  .collab-controls__group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+  .collab-controls__label { font-family: Inter, sans-serif; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-tertiary); margin-right: 0.25rem; }
+  .collab-controls .theme-tag { font-size: 0.8125rem; padding: 3px 12px; }
+  .collab-controls .theme-tag small { opacity: 0.65; margin-left: 0.3em; font-variant-numeric: tabular-nums; }
+  .collab-year { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 280px; }
+  .collab-year input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .collab-year__value { font-family: Inter, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 2.6em; color: var(--text); }
+  .collab-search { flex: 0 1 260px; min-width: 200px; }
+  .collab-stage { position: relative; background: var(--surface); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow-md); border: 1px solid var(--border-light); }
+  #collab-graph { width: 100%; height: min(75vh, 760px); min-height: 520px; position: relative; }
+  #collab-graph svg { display: block; width: 100%; height: 100%; }
+  .collab-legend { position: absolute; left: 1rem; bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font: 12px Inter, sans-serif; color: var(--text-secondary); background: var(--surface); padding: 0.3rem 0.6rem; border-radius: 8px; pointer-events: none; }
+  .collab-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 0.35rem; vertical-align: -1px; box-sizing: border-box; }
+  .collab-legend .is-member::before { background: var(--accent); }
+  .collab-legend .is-other::before { background: var(--text-tertiary); }
+  .collab-legend .is-new::before { border: 2px solid var(--warm); }
+  .collab-reset { position: absolute; top: 0.75rem; right: 0.75rem; z-index: 5; }
+  .collab-stats { font: 13px Inter, sans-serif; color: var(--text-secondary); margin-top: 0.75rem; font-variant-numeric: tabular-nums; }
+  .collab-tooltip { position: absolute; background: rgba(29, 29, 31, 0.92); color: #fff; padding: 8px 14px; border-radius: 10px; font: 12px/1.4 Inter, sans-serif; pointer-events: none; opacity: 0; z-index: 10; max-width: 260px; }
+  .collab-panel { margin-top: 2rem; min-height: 4rem; }
+  .collab-panel__hint { color: var(--text-tertiary); font: 14px Inter, sans-serif; }
+  .collab-panel__head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+  .collab-panel__head h2 { font-size: 1.5rem; margin: 0; }
+  .collab-panel__meta { color: var(--text-secondary); font: 14px Inter, sans-serif; }
+  .collab-panel ol { list-style: none; padding: 0; margin: 0; }
+  .collab-panel li { padding: 0.7rem 0; border-bottom: 1px solid var(--border-light); }
+  .collab-panel li a { color: var(--text); text-decoration: none; }
+  .collab-panel li a:hover { color: var(--accent); }
+  .collab-panel__venue { display: block; color: var(--text-secondary); font-size: 0.875rem; margin-top: 0.15rem; }
+  .collab-panel__badge { font: 11px Inter, sans-serif; text-transform: uppercase; letter-spacing: 0.06em; color: var(--warm); margin-left: 0.4rem; }
+</style>
+
+<div class="section" style="padding-top: 2rem;">
+  <div class="container">
+    <div class="section-header reveal">
+      <div class="section-header__eyebrow">Connections</div>
+      <h1 class="section-header__title">Collaborations</h1>
+      <p class="section-header__subtitle">Everyone the group has published with. Each dot is a person, each line a shared paper. Filter by publication type, move the slider to see the network as it stood in a given year, or press play to watch it grow.</p>
+    </div>
+
+    <div class="collab-controls reveal">
+      <div class="collab-controls__group" id="collab-types">
+        <span class="collab-controls__label">Show</span>
+        <button class="theme-tag" data-group="article">Articles<small></small></button>
+        <button class="theme-tag" data-group="preprint">Preprints<small></small></button>
+        <button class="theme-tag" data-group="chapter">Book chapters<small></small></button>
+        <button class="theme-tag" data-group="thesis">Theses<small></small></button>
+      </div>
+
+      <div class="collab-year">
+        <span class="collab-controls__label">Up to</span>
+        <button class="filter-bar__btn" id="collab-play" type="button" aria-label="Play through the years">▶ Play</button>
+        <input type="range" id="collab-year" step="1" aria-label="Show collaborations up to this year">
+        <span class="collab-year__value" id="collab-year-value"></span>
+      </div>
+
+      <input type="search" class="filter-bar__search collab-search" id="collab-search" placeholder="Find a person…" autocomplete="off">
+    </div>
+
+    <div class="collab-stage reveal">
+      <button class="filter-bar__btn collab-reset" id="collab-reset" type="button">Reset view</button>
+      <div id="collab-graph"></div>
+      <div class="collab-legend">
+        <span class="is-member">Group member</span>
+        <span class="is-other">Co-author</span>
+        <span class="is-new" id="collab-legend-new">First paper with the group in this year</span>
+      </div>
+    </div>
+    <div class="collab-stats" id="collab-stats"></div>
+
+    <div class="collab-panel" id="collab-panel">
+      <p class="collab-panel__hint">Click a person to list the papers they share with the group. Drag to move people, scroll to zoom.</p>
+    </div>
+  </div>
+</div>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const RAW = [
+    {% for pub in site.data.publications %}
+    {
+      id: {{ pub.id | jsonify }},
+      title: {{ pub.title | jsonify }},
+      year: {{ pub.year | jsonify }},
+      type: {{ pub.type | jsonify }},
+      journal: {{ pub.journal | jsonify }},
+      doi: {{ pub.doi | jsonify }},
+      published_as: {{ pub.published_as | jsonify }},
+      authors: [{% for a in pub.authors %}{ name: {{ a.name | jsonify }}, member: {{ a.member | default: false }} }{% unless forloop.last %},{% endunless %}{% endfor %}]
+    }{% unless forloop.last %},{% endunless %}
+    {% endfor %}
+  ];
+
+  const NAME_ALIASES = {
+  {%- for entry in site.data.author_aliases %}
+  {%- for alias in entry.aliases %}
+    {{ alias | jsonify }}: {{ entry.canonical | jsonify }},
+  {%- endfor %}
+  {%- endfor %}
+  };
+
+  // ---------- data ----------
+  const GROUP_OF = {
+    'article': 'article', 'review': 'article',
+    'preprint': 'preprint',
+    'chapter': 'chapter', 'book chapter': 'chapter',
+    'thesis_phd': 'thesis', 'thesis_masters': 'thesis'
+  };
+  const canon = n => NAME_ALIASES[n] || n;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const byId = new Map(RAW.filter(p => p.id).map(p => [p.id, p]));
+  const workMap = new Map();
+  RAW.forEach((p, i) => {
+    p.year = Number(p.year) || 0;
+    p.group = GROUP_OF[p.type] || 'article';
+    const seen = new Set();
+    p.people = [];
+    (p.authors || []).forEach(a => {
+      const name = canon(String(a.name).trim());
+      if (seen.has(name)) return;
+      seen.add(name);
+      p.people.push({ name, member: !!a.member });
+    });
+    const key = (p.published_as && byId.has(p.published_as)) ? p.published_as : (p.id || 'pub-' + i);
+    if (!workMap.has(key)) workMap.set(key, { key, versions: [] });
+    workMap.get(key).versions.push(p);
+  });
+  const WORKS = Array.from(workMap.values());
+  const allYears = RAW.map(p => p.year).filter(Boolean);
+  const MIN_YEAR = Math.min(...allYears);
+  const MAX_YEAR = Math.max(...allYears);
+
+  // ---------- state ----------
+  const activeGroups = new Set(['article', 'preprint', 'chapter']);
+  let yearMax = MAX_YEAR;
+  let query = '';
+  let selected = null;
+  let hovered = null;
+  let playTimer = null;
+
+  // The works visible under the current filters. A preprint and its published
+  // version count as one work; the published version is listed when visible.
+  function currentWorks() {
+    const out = [];
+    WORKS.forEach(w => {
+      const vs = w.versions.filter(v => v.year && v.year <= yearMax && activeGroups.has(v.group));
+      if (!vs.length) return;
+      const shown = vs.find(v => v.group !== 'preprint') || vs.slice().sort((a, b) => a.year - b.year)[0];
+      const people = new Map();
+      vs.forEach(v => v.people.forEach(p => {
+        const e = people.get(p.name);
+        if (e) e.member = e.member || p.member; else people.set(p.name, { name: p.name, member: p.member });
+      }));
+      out.push({ key: w.key, pub: shown, year: Math.min(...vs.map(v => v.year)), people: Array.from(people.values()) });
+    });
+    return out;
+  }
+
+  // Node objects persist across filter changes so people keep their place.
+  const NODE_STATE = new Map();
+
+  function buildGraph(works) {
+    const nodeMap = new Map();
+    const linkMap = new Map();
+    works.forEach(w => {
+      w.people.forEach(p => {
+        let n = nodeMap.get(p.name);
+        if (!n) {
+          n = NODE_STATE.get(p.name);
+          if (!n) { n = { name: p.name }; NODE_STATE.set(p.name, n); }
+          n.member = false; n.works = []; n.first = Infinity; n.last = -Infinity;
+          nodeMap.set(p.name, n);
+        }
+        n.member = n.member || p.member;
+        n.works.push(w);
+        n.first = Math.min(n.first, w.year);
+        n.last = Math.max(n.last, w.year);
+      });
+      for (let i = 0; i < w.people.length; i++) {
+        for (let j = i + 1; j < w.people.length; j++) {
+          const a = w.people[i].name, b = w.people[j].name;
+          const key = a < b ? a + '|||' + b : b + '|||' + a;
+          const l = linkMap.get(key);
+          if (l) l.weight++; else linkMap.set(key, { key, source: a, target: b, weight: 1 });
+        }
+      }
+    });
+    const nodes = Array.from(nodeMap.values());
+    const links = Array.from(linkMap.values());
+    nodes.forEach(n => { n.count = n.works.length; });
+    return { nodes, links };
+  }
+
+  // ---------- controls ----------
+  const groupCounts = {};
+  WORKS.forEach(w => {
+    const groups = new Set(w.versions.map(v => v.group));
+    groups.forEach(g => { groupCounts[g] = (groupCounts[g] || 0) + 1; });
+  });
+  document.querySelectorAll('#collab-types [data-group]').forEach(btn => {
+    const g = btn.dataset.group;
+    btn.querySelector('small').textContent = groupCounts[g] || 0;
+    if (!groupCounts[g]) btn.style.display = 'none';
+    btn.classList.toggle('is-active', activeGroups.has(g));
+    btn.addEventListener('click', () => {
+      if (activeGroups.has(g)) activeGroups.delete(g); else activeGroups.add(g);
+      btn.classList.toggle('is-active', activeGroups.has(g));
+      update(false);
+    });
+  });
+
+  const slider = document.getElementById('collab-year');
+  const yearLabel = document.getElementById('collab-year-value');
+  const playBtn = document.getElementById('collab-play');
+  slider.min = MIN_YEAR; slider.max = MAX_YEAR; slider.value = yearMax;
+  yearLabel.textContent = yearMax;
+  slider.addEventListener('input', () => {
+    stopPlay();
+    yearMax = Number(slider.value);
+    update(true);
+  });
+
+  function stopPlay() {
+    if (playTimer) { clearInterval(playTimer); playTimer = null; }
+    playBtn.textContent = '▶ Play';
+  }
+  playBtn.addEventListener('click', () => {
+    if (playTimer) { stopPlay(); return; }
+    if (yearMax >= MAX_YEAR) { yearMax = MIN_YEAR; slider.value = yearMax; update(true); }
+    playBtn.textContent = '❚❚ Pause';
+    playTimer = setInterval(() => {
+      if (yearMax >= MAX_YEAR) { stopPlay(); return; }
+      yearMax++;
+      slider.value = yearMax;
+      update(true);
+    }, 1200);
+  });
+
+  const search = document.getElementById('collab-search');
+  search.addEventListener('input', () => {
+    query = search.value.trim().toLowerCase();
+    renderLabels();
+    applyHighlight();
+  });
+  search.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const hits = currentNodes.filter(matches);
+    if (hits.length) { select(hits[0]); centerOn(hits[0]); }
+  });
+
+  // ---------- graph ----------
+  const container = document.getElementById('collab-graph');
+  const statsEl = document.getElementById('collab-stats');
+  const panel = document.getElementById('collab-panel');
+  const panelHint = panel.innerHTML;
+
+  let svg, zoom, linkLayer, nodeLayer, labelLayer, sim, tooltip;
+  let linkSel, nodeSel, labelSel;
+  let currentNodes = [], currentLinks = [], adjacency = new Map();
+  let W = 900, H = 600;
+
+  const radius = d => d.member ? 10 : Math.min(3 + d.count * 0.8, 8);
+  const matches = d => !!query && d.name.toLowerCase().includes(query);
+  const isNew = d => d.first === yearMax;
+  const lastName = n => n.split(' ').pop();
+
+  const drag = d3.drag()
+    .on('start', (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+    .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
+    .on('end', (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; });
+
+  whenSized(container, (width) => {
+    W = width;
+    H = container.clientHeight || 600;
+
+    svg = d3.select(container).append('svg').attr('viewBox', [0, 0, W, H]);
+    const g = svg.append('g');
+    zoom = d3.zoom().scaleExtent([0.2, 5]).on('zoom', e => g.attr('transform', e.transform));
+    svg.call(zoom).on('dblclick.zoom', null);
+    svg.on('click', e => { if (e.target === svg.node()) select(null); });
+
+    linkLayer = g.append('g');
+    nodeLayer = g.append('g');
+    labelLayer = g.append('g');
+
+    tooltip = d3.select(container).append('div').attr('class', 'collab-tooltip');
+
+    sim = d3.forceSimulation()
+      .force('link', d3.forceLink().id(d => d.name).distance(60))
+      .force('charge', d3.forceManyBody().strength(d => d.member ? -320 : -60))
+      .force('x', d3.forceX(W / 2).strength(0.04))
+      .force('y', d3.forceY(H / 2).strength(0.06))
+      .force('collision', d3.forceCollide().radius(d => radius(d) + 3))
+      .on('tick', () => {
+        linkSel.attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+               .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+        nodeSel.attr('cx', d => d.x).attr('cy', d => d.y);
+        labelSel.attr('x', d => d.x).attr('y', d => d.y);
+      });
+
+    document.getElementById('collab-reset').addEventListener('click', () => fitView(500));
+    // Fit the whole network into the frame once the first layout settles.
+    sim.on('end.fit', () => { sim.on('end.fit', null); fitView(700); });
+
+    update(false);
+  });
+
+  function update(gentle) {
+    yearLabel.textContent = yearMax;
+    document.getElementById('collab-legend-new').textContent = 'First paper with the group in ' + yearMax;
+    if (!svg) return;
+
+    const works = currentWorks();
+    const { nodes, links } = buildGraph(works);
+
+    // Place newcomers next to someone they wrote with, so the graph grows outward.
+    // Someone seen before keeps the position they had.
+    const nodeByName = new Map(nodes.map(n => [n.name, n]));
+    nodes.forEach(n => {
+      if (n.x !== undefined) return;
+      const partnerLink = links.find(l => (l.source === n.name && nodeByName.get(l.target).x !== undefined) ||
+                                          (l.target === n.name && nodeByName.get(l.source).x !== undefined));
+      if (partnerLink) {
+        const p = nodeByName.get(partnerLink.source === n.name ? partnerLink.target : partnerLink.source);
+        n.x = p.x + (Math.random() - 0.5) * 40;
+        n.y = p.y + (Math.random() - 0.5) * 40;
+      } else {
+        n.x = W / 2 + (Math.random() - 0.5) * 120;
+        n.y = H / 2 + (Math.random() - 0.5) * 120;
+      }
+    });
+
+    currentNodes = nodes;
+    currentLinks = links;
+
+    linkSel = linkLayer.selectAll('line').data(links, d => d.key)
+      .join('line')
+      .style('stroke', 'var(--border)')
+      .attr('stroke-width', d => Math.min(0.6 + d.weight * 0.6, 4));
+
+    nodeSel = nodeLayer.selectAll('circle').data(nodes, d => d.name)
+      .join(
+        enter => enter.append('circle')
+          .attr('r', 0)
+          .style('cursor', 'pointer')
+          .call(drag)
+          .on('mouseover', (e, d) => { hovered = d; showTooltip(d); applyHighlight(); })
+          .on('mousemove', e => moveTooltip(e))
+          .on('mouseout', () => { hovered = null; tooltip.style('opacity', 0); applyHighlight(); })
+          .on('click', (e, d) => { e.stopPropagation(); select(selected === d ? null : d); })
+          .call(sel => sel.transition().duration(500).attr('r', radius)),
+        upd => upd.attr('r', radius),
+        exit => exit.remove()
+      )
+      .style('fill', d => d.member ? 'var(--accent)' : 'var(--text-tertiary)')
+      .style('stroke', d => isNew(d) ? 'var(--warm)' : (d.member ? 'var(--surface)' : 'none'))
+      .style('stroke-width', d => isNew(d) ? 2.5 : (d.member ? 2 : 0));
+
+    sim.force('link').links([]);      // drop old links before the node set changes
+    sim.nodes(nodes);
+    sim.force('link').links(links);   // resolves names to node objects
+
+    adjacency = new Map(nodes.map(n => [n.name, new Set()]));
+    links.forEach(l => {
+      adjacency.get(l.source.name).add(l.target.name);
+      adjacency.get(l.target.name).add(l.source.name);
+    });
+
+    if (selected && !nodeByName.has(selected.name)) selected = null;
+    renderLabels();
+    applyHighlight();
+    renderPanel();
+
+    const people = nodes.length;
+    statsEl.textContent = `${people} ${people === 1 ? 'person' : 'people'} · ${links.length} co-author pairs · ${works.length} works, ${MIN_YEAR}–${yearMax}`;
+
+    sim.alpha(gentle ? 0.35 : 0.9).restart();
+  }
+
+  function renderLabels() {
+    if (!labelLayer) return;
+    const shown = currentNodes.filter(d => d.member || d === selected || matches(d));
+    labelSel = labelLayer.selectAll('text').data(shown, d => d.name)
+      .join('text')
+      .text(d => d.member ? lastName(d.name) : d.name)
+      .attr('text-anchor', 'middle')
+      .attr('dy', d => -(radius(d) + 5))
+      .attr('x', d => d.x).attr('y', d => d.y)
+      .style('font-family', 'Inter, sans-serif')
+      .style('font-size', d => d.member ? '9px' : '10px')
+      .style('font-weight', d => d === selected || matches(d) ? '600' : '500')
+      .style('fill', 'var(--text)')
+      .style('pointer-events', 'none');
+  }
+
+  function applyHighlight() {
+    if (!nodeSel) return;
+    const focus = hovered || selected;
+    const near = focus ? adjacency.get(focus.name) || new Set() : null;
+    const nodeOn = n => focus ? (n === focus || near.has(n.name)) : (query ? matches(n) : true);
+    nodeSel.style('opacity', n => nodeOn(n) ? 1 : 0.12);
+    labelSel.style('opacity', n => nodeOn(n) ? 1 : 0.15);
+    linkSel
+      .style('stroke', l => focus && (l.source === focus || l.target === focus) ? 'var(--accent)' : 'var(--border)')
+      .style('stroke-opacity', l => {
+        if (focus) return (l.source === focus || l.target === focus) ? 0.9 : 0.05;
+        return query ? 0.12 : 0.55;
+      });
+  }
+
+  function showTooltip(d) {
+    const span = d.first === d.last ? d.first : `${d.first}–${d.last}`;
+    tooltip.style('opacity', 1)
+      .html(`<strong>${esc(d.name)}</strong><br>${d.count} work${d.count === 1 ? '' : 's'}<br><span style="opacity:0.7">${span}</span>`);
+  }
+  function moveTooltip(e) {
+    const rect = container.getBoundingClientRect();
+    tooltip.style('left', (e.clientX - rect.left + 14) + 'px').style('top', (e.clientY - rect.top - 14) + 'px');
+  }
+
+  function fitView(duration) {
+    if (!currentNodes.length) return;
+    const pad = 40, legendSpace = 40;
+    const xs = currentNodes.map(n => n.x), ys = currentNodes.map(n => n.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const k = Math.min(2, (W - 2 * pad) / Math.max(x1 - x0, 1), (H - 2 * pad - legendSpace) / Math.max(y1 - y0, 1));
+    const t = d3.zoomIdentity
+      .translate(W / 2, (H - legendSpace) / 2)
+      .scale(k)
+      .translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+    svg.transition().duration(duration).call(zoom.transform, t);
+  }
+
+  function centerOn(d) {
+    svg.transition().duration(600).call(zoom.translateTo, d.x, d.y);
+  }
+
+  function select(d) {
+    selected = d;
+    renderLabels();
+    applyHighlight();
+    renderPanel();
+  }
+
+  function renderPanel() {
+    if (!selected) { panel.innerHTML = panelHint; return; }
+    const d = selected;
+    const works = d.works.slice().sort((a, b) => b.year - a.year || String(a.pub.title).localeCompare(String(b.pub.title)));
+    const items = works.map(w => {
+      const p = w.pub;
+      const title = p.doi ? `<a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title);
+      const badge = p.group === 'preprint' ? '<span class="collab-panel__badge">preprint</span>'
+                  : p.group === 'thesis' ? '<span class="collab-panel__badge">thesis</span>' : '';
+      return `<li>${title}${badge}<span class="collab-panel__venue">${esc(p.journal || '')}${p.journal ? ', ' : ''}${w.year}</span></li>`;
+    }).join('');
+    const partners = (adjacency.get(d.name) || new Set()).size;
+    panel.innerHTML = `
+      <div class="collab-panel__head">
+        <h2>${esc(d.name)}</h2>
+        <button class="filter-bar__btn" type="button" id="collab-clear">Clear</button>
+      </div>
+      <p class="collab-panel__meta">${d.member ? 'Group member · ' : ''}${d.count} work${d.count === 1 ? '' : 's'} up to ${yearMax} · ${partners} co-author${partners === 1 ? '' : 's'} in this view</p>
+      <ol>${items}</ol>`;
+    document.getElementById('collab-clear').addEventListener('click', () => select(null));
+  }
+});
+</script>
