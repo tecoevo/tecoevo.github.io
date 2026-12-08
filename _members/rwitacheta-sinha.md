@@ -1,7 +1,7 @@
 ---
 name: "Rwitacheta Sinha"
 role: "Master's Student (Remote)"
-status: current
+status: alumni
 accent_color: "#EC4899"
 avatar: "/assets/img/members/placeholder.jpg"
 header_image: ""
@@ -20,6 +20,6 @@ research_interests:
   - "Multiple Games"
   - "Cooperation Evolution"
 joined: 2025
-left: 2026
+left: 2026  # September 2026
 ---
 

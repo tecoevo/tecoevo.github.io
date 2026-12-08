@@ -1,7 +1,7 @@
 ---
 name: "Sagnik Haldar"
 role: "Bachelor's Student (Remote)"
-status: current
+status: alumni
 accent_color: "#10B981"
 avatar: "/assets/img/members/sagnik.jpg"
 header_image: ""
@@ -20,6 +20,7 @@ research_interests:
   - "Theoretical Biophysics"
   - "Computational Biology"
 joined: 2025
+left: 2026  # September 2026
 ---
 
 Sagnik was born and raised in a small town in West Bengal, India. He is currently pursuing a Bachelor's degree in Biotechnology, driven by his passion for theoretical-mathematical and computational biology. He strongly believes that everything in the universe holds a mathematical basis and is dedicated to exploring and unraveling the language of nature.
